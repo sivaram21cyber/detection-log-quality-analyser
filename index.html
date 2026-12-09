@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Detection Log Quality Analyser</title>
+  <script src="https://unpkg.com/react@17.0.2/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@17.0.2/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone@7/babel.min.js"></script>
+  <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+  <script src="js/analyser.js"></script>
+  <script src="js/samples.js"></script>
+  <style>
+    body { background-color: #030712; color: #f3f4f6; font-family: 'Inter', system-ui, sans-serif; }
+    .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+    .custom-scrollbar::-webkit-scrollbar-track { background: #111827; }
+    .custom-scrollbar::-webkit-scrollbar-thumb { background: #374151; border-radius: 10px; }
+    .animate-fade-in { animation: fadeIn 0.4s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    .tiny { font-size: 11px; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel">
+    const { useState, useRef } = React;
+    const LA = window.LogAnalyser;
+
+    const gradeColour = (total) => (total >= 85 ? 'green' : total >= 70 ? 'yellow' : 'red');
+    const statusClass = {
+      Ready: 'bg-green-900 text-green-300 border-green-700',
+      Partial: 'bg-yellow-900 text-yellow-300 border-yellow-700',
+      'Not ready': 'bg-red-900 text-red-300 border-red-700',
+    };
+    const fmtField = (spec) => spec.split('|').join(' or ');
+    const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+    const Gauge = ({ value }) => {
+      const pct = value / 100;
+      const angle = -90 + pct * 180; // the dial is a half circle
+      const color = value >= 85 ? '#10b981' : value >= 70 ? '#f59e0b' : '#ef4444';
+      return (
+        <svg viewBox="0 0 200 130" className="w-48 h-32 mx-auto">
+          <path d="M20 110 A80 80 0 1 1 180 110" fill="none" stroke="#1f2937" strokeWidth="18" strokeLinecap="round"/>
+          <path d="M20 110 A80 80 0 1 1 180 110" fill="none" stroke={color} strokeWidth="18" strokeLinecap="round"
+            strokeDasharray={`${pct * 251.3} 251.3`}/>
+          <g transform={`rotate(${angle},100,110)`}>
+            <line x1="100" y1="110" x2="100" y2="42" stroke="white" strokeWidth="3" strokeLinecap="round"/>
+            <circle cx="100" cy="110" r="6" fill="white"/>
+          </g>
+        </svg>
+      );
+    };
+
+    const Bar = ({ value, good = 90 }) => (
+      <div className="w-full bg-gray-800 rounded-full h-2">
+        <div className={`h-2 rounded-full ${value >= good ? 'bg-green-500' : value >= 50 ? 'bg-yellow-500' : 'bg-red-500'}`}
+          style={{ width: `${Math.max(0, Math.min(100, value))}%` }}/>
+      </div>
+    );
+
+    const Card = ({ children, className = '' }) => (
+      <div className={`bg-gray-900 p-6 rounded-2xl border border-gray-800 ${className}`}>{children}</div>
+    );
+
+    function buildReport(results, score, logType, sc, eps) {
+      const lines = [];
+      lines.push('LOG QUALITY AUDIT REPORT');
+      lines.push(`Generated: ${new Date().toISOString()}`);
+      lines.push(`Log source type: ${logType}`);
+      lines.push(`Events analysed: ${results.total} (parsed: ${results.parseRate.toFixed(1)}%, formats: ${Object.entries(results.formats).map(([f, n]) => `${f} ${n}`).join(', ')})`);
+      lines.push('');
+      lines.push(`SCORE: ${score.total}/100  Grade ${score.grade} - ${score.verdict}`);
+      lines.push(`  Encoding integrity    ${score.encoding}/25  (${results.nonPrintablePct.toFixed(1)}% of events with broken characters)`);
+      lines.push(`  Field coverage        ${score.fields}/25  (${results.fieldCoverage.toFixed(1)}% average completeness)`);
+      lines.push(`  Detection readiness   ${score.detection}/25`);
+      lines.push(`  Duplicates            ${score.duplicates}/25  (${results.duplicatePct.toFixed(1)}% extra copies)`);
+      lines.push('');
+      lines.push('FIELD COVERAGE (ECS)');
+      results.fieldDetail.forEach((f) => lines.push(`  ${fmtField(f.field).padEnd(32)} ${f.pct.toFixed(0).padStart(3)}%  from: ${f.mappedFrom.join(', ') || 'not found'}`));
+      lines.push('');
+      lines.push('USE-CASE READINESS');
+      results.useCaseResults.forEach((u) => {
+        lines.push(`  ${u.id} ${u.name} (${u.mitre}): ${u.status}, ${u.readiness.toFixed(0)}% of events usable`);
+        if (u.missing.length) lines.push(`      missing or incomplete: ${u.missing.map(fmtField).join(', ')}`);
+      });
+      lines.push('');
+      lines.push('VOLUME (not scored)');
+      lines.push(`  EPS ${eps || 0}, ${sc.eventBytes} bytes/event, ${sc.dailyGB.toFixed(2)} GB/day, ${(sc.yearlyGB / 1024).toFixed(2)} TB/year`);
+      lines.push(`  Daily licence limit ${sc.limitGB} GB: ${sc.exceeded ? 'EXCEEDED' : 'within limit'}`);
+      return lines.join('\n');
+    }
+
+    const App = () => {
+      const [page, setPage] = useState('input');
+      const [tab, setTab] = useState('overview');
+      const [logText, setLogText] = useState('');
+      const [logType, setLogType] = useState('Authentication');
+      const [eps, setEps] = useState('');
+      const [limitGB, setLimitGB] = useState('10');
+      const [results, setResults] = useState(null);
+      const [error, setError] = useState('');
+      const [copied, setCopied] = useState(false);
+      const fileRef = useRef();
+
+      const score = results ? LA.score(results) : null;
+      const sc = LA.storageCalc(eps, results ? results.avgEventBytes : null, limitGB);
+      const applicableUseCases = LA.USE_CASES.filter((uc) => uc.logTypes.includes(logType));
+
+      const run = () => {
+        const r = LA.analyse(logText, logType);
+        if (!r) { setError('Paste or upload some log lines first.'); return; }
+        setError('');
+        setResults(r);
+        setPage('dashboard');
+        setTab('overview');
+      };
+
+      const loadSample = () => {
+        setLogText((window.SAMPLE_LOGS || {})[logType] || '');
+        setError('');
+      };
+
+      const copyReport = () => {
+        const text = buildReport(results, score, logType, sc, eps);
+        if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); });
+      };
+
+      if (page === 'input') return (
+        <div className="min-h-screen p-8 flex flex-col items-center">
+          <div className="max-w-5xl w-full space-y-8">
+            <div className="text-center">
+              <h1 className="text-4xl font-extrabold text-blue-400 tracking-tight">🛡️ Detection Log Quality Analyser</h1>
+              <p className="mt-2 text-gray-400">Is this log source fit for detection? Field coverage, use-case readiness and data hygiene, scored against ECS.</p>
+              <p className="mt-1 text-gray-500 text-sm">Runs entirely in your browser. Log data is never uploaded.</p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <Card className="shadow-xl">
+                <h2 className="text-xl font-bold text-blue-300 mb-4">📋 Log data</h2>
+                <select value={logType} onChange={(e) => setLogType(e.target.value)}
+                  className="w-full bg-gray-800 border border-gray-700 rounded-xl px-4 py-2 mb-4 outline-none">
+                  {Object.keys(LA.REQUIRED_FIELDS).map((t) => <option key={t}>{t}</option>)}
+                </select>
+                <textarea value={logText} onChange={(e) => setLogText(e.target.value)}
+                  placeholder="Paste logs here: JSON, key=value, CEF, LEEF, syslog, W3C or CSV with a header row"
+                  className="w-full h-64 bg-gray-800 border border-gray-700 rounded-xl p-4 text-sm font-mono outline-none resize-none custom-scrollbar"/>
+                <div className="mt-4 grid grid-cols-2 gap-3">
+                  <button onClick={() => fileRef.current.click()}
+                    className="py-2 bg-gray-800 hover:bg-gray-700 rounded-xl text-sm font-semibold border border-gray-700">📁 Upload file</button>
+                  <button onClick={loadSample}
+                    className="py-2 bg-gray-800 hover:bg-gray-700 rounded-xl text-sm font-semibold border border-gray-700">🧪 Load {logType} sample</button>
+                </div>
+                <input ref={fileRef} type="file" className="hidden" onChange={(e) => {
+                  const f = e.target.files[0];
+                  if (f) { const r = new FileReader(); r.onload = (ev) => setLogText(ev.target.result); r.readAsText(f); }
+                }}/>
+              </Card>
+
+              <div className="space-y-6">
+                <Card className="shadow-xl">
+                  <h2 className="text-xl font-bold text-blue-300 mb-1">🎯 Use cases for {logType}</h2>
+                  <p className="text-xs text-gray-500 mb-3">Each one needs specific fields. The analyser checks whether your data carries them.</p>
+                  <ul className="space-y-3">
+                    {applicableUseCases.map((uc) => (
+                      <li key={uc.id} className="p-3 bg-gray-800 rounded-xl border border-gray-700">
+                        <p className="text-sm text-blue-300 font-semibold">{uc.id} · {uc.name} <span className="text-gray-500">({uc.mitre})</span></p>
+                        <p className="tiny text-gray-400 font-mono mt-1">{uc.requiredFields.map(fmtField).join(', ')}</p>
+                      </li>
+                    ))}
+                  </ul>
+                </Card>
+
+                <Card className="shadow-xl">
+                  <h2 className="text-xl font-bold text-blue-300 mb-4">📊 Volume (optional)</h2>
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className="text-xs text-gray-400">Events per second
+                      <input type="number" min="0" value={eps} onChange={(e) => setEps(e.target.value)} placeholder="e.g. 250"
+                        className="mt-1 w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2 outline-none text-lg font-bold text-gray-100"/>
+                    </label>
+                    <label className="text-xs text-gray-400">Daily licence limit (GB)
+                      <input type="number" min="1" value={limitGB} onChange={(e) => setLimitGB(e.target.value)}
+                        className="mt-1 w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2 outline-none text-lg font-bold text-gray-100"/>
+                    </label>
+                  </div>
+                  <p className="tiny text-gray-500 mt-2">Uses {LA.storageCalc(1).eventBytes} bytes per event until you run the analysis, then the real average from your sample.</p>
+                </Card>
+              </div>
+            </div>
+
+            {error && <p className="text-center text-red-400 font-semibold">{error}</p>}
+            <button onClick={run}
+              className="w-full py-4 bg-blue-600 hover:bg-blue-500 rounded-2xl font-bold text-xl shadow-lg">
+              🚀 Run quality analysis
+            </button>
+          </div>
+        </div>
+      );
+
+      const colour = gradeColour(score.total);
+      return (
+        <div className="min-h-screen flex flex-col">
+          <header className="bg-gray-900 border-b border-gray-800 px-8 py-4 flex justify-between items-center sticky top-0 z-10">
+            <div className="flex items-center gap-4">
+              <span className="text-2xl font-black text-blue-400">🛡️ DLQA</span>
+              <span className="text-sm font-medium text-gray-400 uppercase tracking-widest">{logType} · {results.total} events</span>
+            </div>
+            <button onClick={() => setPage('input')} className="px-4 py-2 bg-gray-800 hover:bg-gray-700 rounded-lg text-sm font-bold border border-gray-700">← New session</button>
+          </header>
+
+          <nav className="bg-gray-900 border-b border-gray-800 px-8 flex gap-6 overflow-x-auto">
+            {['overview', 'fields', 'use cases', 'duplicates', 'volume', 'report'].map((t) => (
+              <button key={t} onClick={() => setTab(t)}
+                className={`py-4 text-sm font-bold uppercase border-b-2 whitespace-nowrap ${tab === t ? 'border-blue-500 text-blue-400' : 'border-transparent text-gray-500 hover:text-gray-300'}`}>
+                {t}
+              </button>
+            ))}
+          </nav>
+
+          <main className="p-8 max-w-6xl mx-auto w-full flex-1 animate-fade-in">
+            {tab === 'overview' && (
+              <div className="space-y-6">
+                <div className={`p-10 rounded-3xl border-2 text-center border-${colour}-500`}>
+                  <h3 className="text-gray-400 font-bold uppercase tracking-widest mb-4">Quality score</h3>
+                  <Gauge value={score.total}/>
+                  <p className="text-7xl font-black mt-2">{score.total}<span className="text-3xl text-gray-500">/100</span></p>
+                  <p className={`text-xl font-bold mt-2 uppercase text-${colour}-400`}>Grade {score.grade} · {score.verdict}</p>
+                  <p className="text-sm text-gray-500 mt-3">
+                    {results.parseRate.toFixed(0)}% of events parsed ({Object.entries(results.formats).map(([f, n]) => `${f}: ${n}`).join(', ')})
+                  </p>
+                </div>
+                {[
+                  { label: 'Encoding integrity', s: score.encoding, d: `${plural(results.nonPrintableCount, 'event')} with control, zero-width or replacement characters` },
+                  { label: 'Field coverage', s: score.fields, d: `${results.fieldCoverage.toFixed(1)}% average completeness of the ${results.required.length} baseline ${logType} fields` },
+                  { label: 'Detection readiness', s: score.detection, d: results.useCaseResults.map((u) => `${u.id} ${u.status}`).join(' · ') },
+                  { label: 'Duplicates', s: score.duplicates, d: `${results.duplicatePct.toFixed(1)}% of events are extra copies` },
+                ].map((item) => (
+                  <Card key={item.label} className="flex items-center gap-6">
+                    <div className="w-16 text-center">
+                      <span className="text-2xl font-black text-blue-400">{item.s}</span>
+                      <p className="tiny text-gray-500 font-bold">/25</p>
+                    </div>
+                    <div className="flex-1">
+                      <p className="font-bold text-gray-200">{item.label}</p>
+                      <p className="text-xs text-gray-500 mb-2">{item.d}</p>
+                      <Bar value={(item.s / 25) * 100} good={85}/>
+                    </div>
+                  </Card>
+                ))}
+                {results.unparsedSamples.length > 0 && (
+                  <Card>
+                    <p className="font-bold text-yellow-400 mb-2">Lines the parser could not read</p>
+                    {results.unparsedSamples.map((l, i) => <p key={i} className="font-mono text-xs text-gray-400 truncate">{l}</p>)}
+                  </Card>
+                )}
+              </div>
+            )}
+
+            {tab === 'fields' && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {results.fieldDetail.map((f) => (
+                  <Card key={f.field}>
+                    <div className="flex justify-between items-end mb-3">
+                      <span className="text-lg font-mono font-bold text-blue-300">{fmtField(f.field)}</span>
+                      <span className="text-2xl font-black">{f.pct.toFixed(0)}%</span>
+                    </div>
+                    <Bar value={f.pct}/>
+                    <p className="text-xs text-gray-500 mt-3">Mapped from: <span className="font-mono text-gray-400">{f.mappedFrom.join(', ') || 'not found'}</span></p>
+                  </Card>
+                ))}
+              </div>
+            )}
+
+            {tab === 'use cases' && (
+              <div className="space-y-4">
+                <p className="text-sm text-gray-400">A use case is <b>Ready</b> when at least {LA.READY_THRESHOLD}% of events carry every field it needs, and <b>Partial</b> from {LA.PARTIAL_THRESHOLD}%.</p>
+                {results.useCaseResults.map((uc) => (
+                  <Card key={uc.id}>
+                    <div className="flex justify-between items-start gap-4">
+                      <div>
+                        <p className="text-xs text-blue-400 font-bold">{uc.id} · {uc.mitre}</p>
+                        <h4 className="text-lg font-bold text-gray-200">{uc.name}</h4>
+                        <p className="text-xs text-gray-500 mt-1">{uc.description}</p>
+                      </div>
+                      <span className={`px-3 py-1 rounded-full text-xs font-bold border whitespace-nowrap ${statusClass[uc.status]}`}>{uc.status}</span>
+                    </div>
+                    <div className="mt-4 space-y-2">
+                      {uc.fields.map((f) => (
+                        <div key={f.field} className="flex items-center gap-3">
+                          <span className="w-56 font-mono text-xs text-gray-400">{fmtField(f.field)}</span>
+                          <div className="flex-1"><Bar value={f.pct}/></div>
+                          <span className="w-12 text-right text-xs font-bold">{f.pct.toFixed(0)}%</span>
+                        </div>
+                      ))}
+                    </div>
+                    <p className="text-xs text-gray-500 mt-4">
+                      {uc.readiness.toFixed(0)}% of events can feed this rule
+                      {uc.activity !== null && <> · {plural(uc.activity, 'event')} match its keywords</>}
+                    </p>
+                  </Card>
+                ))}
+              </div>
+            )}
+
+            {tab === 'duplicates' && (
+              <div className="space-y-6">
+                <div className="grid grid-cols-3 gap-6">
+                  <Card className="text-center"><p className="text-4xl font-black text-red-500">{results.duplicates.length}</p><p className="text-xs font-bold text-gray-500 uppercase mt-2">Duplicate groups</p></Card>
+                  <Card className="text-center"><p className="text-4xl font-black text-blue-500">{results.duplicatePct.toFixed(1)}%</p><p className="text-xs font-bold text-gray-500 uppercase mt-2">Extra copies</p></Card>
+                  <Card className="text-center"><p className="text-4xl font-black text-green-500">{results.uniqueCount}</p><p className="text-xs font-bold text-gray-500 uppercase mt-2">Unique events</p></Card>
+                </div>
+                <div className="bg-gray-900 rounded-2xl border border-gray-800 overflow-hidden">
+                  <table className="w-full text-left text-sm">
+                    <thead className="bg-gray-800 text-gray-400 font-bold uppercase text-xs">
+                      <tr><th className="px-6 py-4">Event</th><th className="px-6 py-4 text-right">Copies</th></tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-800">
+                      {results.duplicates.slice(0, 10).map((d, i) => (
+                        <tr key={i}>
+                          <td className="px-6 py-4 font-mono text-xs text-gray-400 truncate max-w-md">{d.log}</td>
+                          <td className="px-6 py-4 text-right font-bold text-red-400">×{d.count}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {tab === 'volume' && (
+              <div className="space-y-8">
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  {[
+                    { l: 'EPS', v: eps || '0', c: 'text-blue-400' },
+                    { l: 'Bytes / event (sample avg)', v: sc.eventBytes, c: 'text-purple-400' },
+                    { l: 'GB / day', v: sc.dailyGB.toFixed(2), c: 'text-pink-400' },
+                    { l: 'TB / year', v: (sc.yearlyGB / 1024).toFixed(2), c: 'text-yellow-400' },
+                  ].map((x) => (
+                    <Card key={x.l} className="text-center">
+                      <p className={`text-3xl font-black ${x.c}`}>{x.v}</p>
+                      <p className="text-xs font-bold text-gray-500 uppercase mt-1">{x.l}</p>
+                    </Card>
+                  ))}
+                </div>
+                <Card className="p-8">
+                  <div className="flex justify-between items-end mb-4">
+                    <span className="text-sm font-bold text-gray-400 uppercase">Daily ingestion vs licence</span>
+                    <span className={`text-3xl font-black ${sc.exceeded ? 'text-red-500' : 'text-green-500'}`}>{sc.dailyGB.toFixed(2)} <span className="text-sm text-gray-500">/ {sc.limitGB} GB</span></span>
+                  </div>
+                  <div className="w-full bg-gray-800 rounded-full h-4">
+                    <div className={`h-4 rounded-full ${sc.exceeded ? 'bg-red-500' : 'bg-green-500'}`} style={{ width: `${sc.pct}%` }}/>
+                  </div>
+                  <p className="mt-6 text-sm text-gray-400">
+                    {!eps ? 'Enter events per second on the first page to size this source.'
+                      : sc.exceeded ? 'This source alone exceeds the daily licence limit. Filter noisy events before ingestion or plan for more licence.'
+                      : `Within the daily limit, with ${(sc.limitGB - sc.dailyGB).toFixed(2)} GB of headroom.`}
+                  </p>
+                  <p className="mt-2 text-xs text-gray-500">Volume is shown for planning and is not part of the quality score.</p>
+                </Card>
+              </div>
+            )}
+
+            {tab === 'report' && (
+              <Card className="p-8">
+                <div className="flex justify-between items-center mb-4">
+                  <h2 className="text-xl font-black text-blue-400">Audit report</h2>
+                  <button onClick={copyReport} className="px-4 py-2 bg-gray-800 hover:bg-gray-700 rounded-lg text-sm font-bold border border-gray-700">{copied ? 'Copied' : 'Copy as text'}</button>
+                </div>
+                <pre className="font-mono text-xs leading-relaxed text-gray-300 whitespace-pre-wrap custom-scrollbar overflow-y-auto">{buildReport(results, score, logType, sc, eps)}</pre>
+              </Card>
+            )}
+          </main>
+        </div>
+      );
+    };
+
+    ReactDOM.render(<App/>, document.getElementById('root'));
+  </script>
+</body>
+</html>
