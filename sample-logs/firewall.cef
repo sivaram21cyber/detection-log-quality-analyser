@@ -1,0 +1,26 @@
+<134>Mar 02 09:15:00 fw01 CEF:0|ExampleNet|EdgeFW|9.1|traffic|Traffic deny|3|rt=Mar 02 2026 09:15:00 src=10.20.1.37 spt=56467 dst=198.51.100.77 dpt=443 act=deny
+<134>Mar 02 09:15:07 fw01 CEF:0|ExampleNet|EdgeFW|9.1|traffic|Traffic allow|3|rt=Mar 02 2026 09:15:07 src=10.20.1.50 spt=50678 dst=198.51.100.77 dpt=53 proto=TCP act=allow out=4022 in=73463
+<134>Mar 02 09:15:14 fw01 CEF:0|ExampleNet|EdgeFW|9.1|traffic|Traffic allow|3|rt=Mar 02 2026 09:15:14 src=10.20.1.18 spt=59260 dst=203.0.113.200 dpt=53 proto=TCP act=allow out=2329 in=73934
+<134>Mar 02 09:15:21 fw01 CEF:0|ExampleNet|EdgeFW|9.1|traffic|Traffic allow|3|rt=Mar 02 2026 09:15:21 src=10.20.1.53 spt=61354 dst=198.51.100.12 dpt=443 proto=UDP act=allow out=3478 in=13270
+<134>Mar 02 09:15:21 fw01 CEF:0|ExampleNet|EdgeFW|9.1|traffic|Traffic allow|3|rt=Mar 02 2026 09:15:21 src=10.20.1.53 spt=61354 dst=198.51.100.12 dpt=443 proto=UDP act=allow out=3478 in=13270
+<134>Mar 02 09:15:28 fw01 CEF:0|ExampleNet|EdgeFW|9.1|traffic|Traffic allow|3|rt=Mar 02 2026 09:15:28 src=10.20.1.45 spt=65418 dst=198.51.100.77 dpt=443 proto=UDP act=allow out=3774 in=89681
+<134>Mar 02 09:15:35 fw01 CEF:0|ExampleNet|EdgeFW|9.1|traffic|Traffic allow|3|rt=Mar 02 2026 09:15:35 src=10.20.1.44 spt=64001 dst=192.0.2.80 dpt=80 act=allow out=8028 in=47893
+<134>Mar 02 09:16:42 fw01 CEF:0|ExampleNet|EdgeFW|9.1|traffic|Traffic deny|3|rt=Mar 02 2026 09:16:42 src=10.20.1.29 spt=51834 dst=198.51.100.12 dpt=443 proto=UDP act=deny out=4399 in=75790
+<134>Mar 02 09:16:49 fw01 CEF:0|ExampleNet|EdgeFW|9.1|traffic|Traffic allow|3|rt=Mar 02 2026 09:16:49 src=10.20.1.29 spt=63859 dst=192.0.2.80 dpt=80 proto=UDP act=allow
+<134>Mar 02 09:16:56 fw01 CEF:0|ExampleNet|EdgeFW|9.1|traffic|Traffic allow|3|rt=Mar 02 2026 09:16:56 src=10.20.1.28 spt=54557 dst=198.51.100.77 dpt=443 proto=UDP act=allow out=7250 in=45333
+<134>Mar 02 09:16:56 fw01 CEF:0|ExampleNet|EdgeFW|9.1|traffic|Traffic allow|3|rt=Mar 02 2026 09:16:56 src=10.20.1.28 spt=54557 dst=198.51.100.77 dpt=443 proto=UDP act=allow out=7250 in=45333
+<134>Mar 02 09:16:56 fw01 CEF:0|ExampleNet|EdgeFW|9.1|traffic|Traffic allow|3|rt=Mar 02 2026 09:16:56 src=10.20.1.28 spt=54557 dst=198.51.100.77 dpt=443 proto=UDP act=allow out=7250 in=45333
+<134>Mar 02 09:16:03 fw01 CEF:0|ExampleNet|EdgeFW|9.1|traffic|Traffic allow|3|rt=Mar 02 2026 09:16:03 src=10.20.1.19 spt=59432 dst=192.0.2.80 dpt=53 proto=TCP act=allow out=1671 in=45080
+<134>Mar 02 09:16:10 fw01 CEF:0|ExampleNet|EdgeFW|9.1|traffic|Traffic allow|3|rt=Mar 02 2026 09:16:10 src=10.20.1.54 spt=51405 dst=203.0.113.200 dpt=53 act=allow out=7874 in=12767
+<134>Mar 02 09:16:17 fw01 CEF:0|ExampleNet|EdgeFW|9.1|traffic|Traffic allow|3|rt=Mar 02 2026 09:16:17 src=10.20.1.27 spt=63754 dst=192.0.2.80 dpt=443 proto=TCP act=allow out=5472 in=37802
+<134>Mar 02 09:17:24 fw01 CEF:0|ExampleNet|EdgeFW|9.1|traffic|Traffic deny|3|rt=Mar 02 2026 09:17:24 src=10.20.1.55 spt=60799 dst=192.0.2.80 dpt=80 proto=TCP act=deny out=7964 in=22526
+<134>Mar 02 09:17:31 fw01 CEF:0|ExampleNet|EdgeFW|9.1|traffic|Traffic allow|3|rt=Mar 02 2026 09:17:31 src=10.20.1.49 spt=58570 dst=198.51.100.77 dpt=53 proto=TCP act=allow out=3975 in=17452
+<134>Mar 02 09:17:38 fw01 CEF:0|ExampleNet|EdgeFW|9.1|traffic|Traffic allow|3|rt=Mar 02 2026 09:17:38 src=10.20.1.57 spt=65421 dst=198.51.100.12 dpt=53 proto=TCP act=allow
+<134>Mar 02 09:17:45 fw01 CEF:0|ExampleNet|EdgeFW|9.1|traffic|Traffic allow|3|rt=Mar 02 2026 09:17:45 src=10.20.1.15 spt=58256 dst=198.51.100.12 dpt=53 act=allow out=6980 in=18447
+<134>Mar 02 09:17:52 fw01 CEF:0|ExampleNet|EdgeFW|9.1|traffic|Traffic allow|3|rt=Mar 02 2026 09:17:52 src=10.20.1.37 spt=56713 dst=203.0.113.200 dpt=53 proto=TCP act=allow out=6633 in=20281
+<134>Mar 02 09:17:59 fw01 CEF:0|ExampleNet|EdgeFW|9.1|traffic|Traffic allow|3|rt=Mar 02 2026 09:17:59 src=10.20.1.15 spt=49547 dst=198.51.100.12 dpt=443 proto=TCP act=allow out=4222 in=64065
+<134>Mar 02 09:18:06 fw01 CEF:0|ExampleNet|EdgeFW|9.1|traffic|Traffic deny|3|rt=Mar 02 2026 09:18:06 src=10.20.1.47 spt=53925 dst=198.51.100.12 dpt=80 proto=TCP act=deny out=467 in=55412
+<134>Mar 02 09:18:13 fw01 CEF:0|ExampleNet|EdgeFW|9.1|traffic|Traffic allow|3|rt=Mar 02 2026 09:18:13 src=10.20.1.44 spt=50921 dst=203.0.113.200 dpt=80 proto=TCP act=allow out=8845 in=60353
+<134>Mar 02 09:18:20 fw01 CEF:0|ExampleNet|EdgeFW|9.1|traffic|Traffic allow|3|rt=Mar 02 2026 09:18:20 src=10.20.1.59 spt=62066 dst=192.0.2.80 dpt=53 act=allow out=6936 in=14070
+<134>Mar 02 09:18:27 fw01 CEF:0|ExampleNet|EdgeFW|9.1|traffic|Traffic allow|3|rt=Mar 02 2026 09:18:27 src=10.20.1.40 spt=51358 dst=192.0.2.80 dpt=443 proto=TCP act=allow
+<134>Mar 02 09:21:30 fw01 CEF:0|ExampleNet|EdgeFW|9.1|traffic|Traffic allow|3|rt=Mar 02 2026 09:21:30 src=10.20.1.33 spt=55992 dst=203.0.113.200 dpt=443 proto=TCP act=allow out=524288000 in=58253
